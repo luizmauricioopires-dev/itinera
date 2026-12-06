@@ -94,3 +94,6 @@ create policy "tirar voto" on itinera_votes for delete using (user_id = auth.uid
 alter table itinera_places add column if not exists slot text;
 -- Itinera v4: como o grupo vai (avião ou carro) e o custo da ida e volta
 alter table itinera_trips add column if not exists transport jsonb;
+-- Permissões para quem está logado
+grant select, insert, update, delete on itinera_trips, itinera_trip_members, itinera_places, itinera_votes to authenticated;
+grant execute on function itinera_is_member(uuid), itinera_join_trip(text, text) to authenticated;
