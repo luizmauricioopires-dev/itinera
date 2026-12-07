@@ -133,6 +133,7 @@ label{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
 <div class="fld hide" id="nameF"><label for="fName">Seu nome</label><input id="fName" autocomplete="name" placeholder="Como os amigos te chamam"></div>
 <div class="fld"><label for="fEmail">E-mail</label><input id="fEmail" type="email" autocomplete="email" inputmode="email" placeholder="voce@email.com"></div>
 <div class="fld"><label for="fPass">Senha</label><input id="fPass" type="password" autocomplete="current-password" placeholder="Mínimo 6 caracteres"></div>
+<div class="fld hide" id="codeF"><label for="fCode">Código que chegou no e-mail</label><input id="fCode" class="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="••••••"><div class="otp-a"><button type="button" class="lnk" id="reCode">Reenviar código</button><button type="button" class="lnk" id="backAu">Trocar e-mail</button></div><small class="muted">Não achou? Olhe também no spam.</small></div>
 <div class="err" id="auErr" role="alert"></div>
 <button class="btn c" style="width:100%" id="auBtn">Entrar</button>
 <p class="demo hide" id="demoNote">Modo demonstração: as contas e viagens ficam salvas só neste aparelho. Ligue o Supabase para os amigos entrarem de qualquer lugar.</p>
@@ -481,6 +482,9 @@ dialog::backdrop{background:rgba(10,10,20,.55)}
 .dc.on{box-shadow:0 0 0 3px var(--coral)}
 .dnone{color:var(--muted);font-size:15px;margin:16px 0 0}
 #qDest{margin-top:2px}
+.otp{font:700 28px Sora,sans-serif!important;letter-spacing:.4em;text-align:center}
+#codeF{margin-top:14px}
+.otp-a{display:flex;justify-content:space-between;margin:6px 0 2px}
 /* refeições e horários do dia */
 .it.sl{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:8px;align-items:start}
 .slt{display:flex;flex-direction:column;align-items:flex-start;gap:1px;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding-top:3px;line-height:1.2}
@@ -696,8 +700,10 @@ const sb=useSB?window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY):null;
 const chk=r=>{if(r.error)throw new Error(r.error.message);return r.data};
 const SB={
  async user(){const {data}=await sb.auth.getUser();const u=data.user;return u?{id:u.id,email:u.email,name:u.user_metadata?.name||u.email.split('@')[0]}:null},
- async signUp(name,email,pw){const r=await sb.auth.signUp({email,password:pw,options:{data:{name},emailRedirectTo:location.origin+location.pathname}});if(r.error)throw new Error(r.error.message);if(!r.data.session)throw new Error('Conta criada! Abra o link que chegou no seu e-mail e depois entre.')},
- async signIn(email,pw){const r=await sb.auth.signInWithPassword({email,password:pw});if(r.error)throw new Error(r.error.message==='Invalid login credentials'?'E-mail ou senha incorretos.':r.error.message)},
+ async signUp(name,email,pw){const r=await sb.auth.signUp({email,password:pw,options:{data:{name},emailRedirectTo:location.origin+location.pathname}});if(r.error)throw new Error(/registered/i.test(r.error.message)?'Esse e-mail já tem conta. Use Entrar.':r.error.message);if(!r.data.session){const e=new Error('');e.needCode=true;throw e}},
+ async verifyCode(email,code){const r=await sb.auth.verifyOtp({email,token:code,type:'signup'});if(r.error)throw new Error(/expired|invalid/i.test(r.error.message)?'Código errado ou vencido. Peça outro.':r.error.message)},
+ async resendCode(email){const r=await sb.auth.resend({type:'signup',email});if(r.error)throw new Error(/rate|seconds/i.test(r.error.message)?'Espere um minutinho para pedir outro código.':r.error.message)},
+ async signIn(email,pw){const r=await sb.auth.signInWithPassword({email,password:pw});if(r.error&&/not confirmed/i.test(r.error.message)){await sb.auth.resend({type:'signup',email}).catch(()=>{});const e=new Error('');e.needCode=true;throw e}if(r.error)throw new Error(r.error.message==='Invalid login credentials'?'E-mail ou senha incorretos.':r.error.message)},
  async signOut(){await sb.auth.signOut()},
  async trips(u){const d=chk(await sb.from('itinera_trip_members').select('trip_id').eq('user_id',u.id));const ids=d.map(r=>r.trip_id);if(!ids.length)return[];const t=chk(await sb.from('itinera_trips').select('*').in('id',ids).order('created_at',{ascending:false}));const m=chk(await sb.from('itinera_trip_members').select('*').in('trip_id',ids));return t.map(x=>({...x,members:m.filter(y=>y.trip_id===x.id)}))},
  async createTrip(u,t0){const {budget,...t}=t0,code=mkCode();let r=await sb.from('itinera_trips').insert({...t,invite_code:code,owner:u.id}).select().single();if(r.error&&/transport/i.test(r.error.message)){delete t.transport;r=await sb.from('itinera_trips').insert({...t,invite_code:code,owner:u.id}).select().single()}const row=chk(r);chk(await sb.from('itinera_trip_members').insert({trip_id:row.id,user_id:u.id,display_name:u.name,budget:budget||2}));return row.id},
@@ -758,11 +764,15 @@ async function start(fresh){S.me=await API.user().catch(()=>null);if(!S.me)retur
 
 // ===== LOGIN =====
 function openAuth(){show('auth');$('#demoNote').classList.toggle('hide',useSB);if(pendingCode){$('#inviteNote').textContent='Você recebeu um convite ('+pendingCode+'). Entre ou crie sua conta para participar.';$('#inviteNote').classList.remove('hide');setMode('up')}}
-function setMode(m){S.mode=m;$$('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));$('#nameF').classList.toggle('hide',m!=='up');$('#auTitle').textContent=m==='up'?'Criar conta':'Entrar';$('#auSub').textContent=m==='up'?'Leva 10 segundos.':'Use seu e-mail e senha.';$('#auBtn').textContent=m==='up'?'Criar conta':'Entrar';$('#fPass').autocomplete=m==='up'?'new-password':'current-password';$('#auErr').textContent=''}
+function setMode(m){S.mode=m;const cd=m==='code';$$('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));$('.seg').classList.toggle('hide',cd);$('#codeF').classList.toggle('hide',!cd);$('#fEmail').closest('.fld').classList.toggle('hide',cd);$('#fPass').closest('.fld').classList.toggle('hide',cd);$('#nameF').classList.toggle('hide',m!=='up');if(cd){$('#auTitle').textContent='Confirme seu e-mail';$('#auSub').textContent='Mandamos um código para '+S.codeEmail+'.';$('#auBtn').textContent='Confirmar';$('#auErr').textContent='';setTimeout(()=>$('#fCode').focus(),50);return}$('#auTitle').textContent=m==='up'?'Criar conta':'Entrar';$('#auSub').textContent=m==='up'?'Leva 10 segundos.':'Use seu e-mail e senha.';$('#auBtn').textContent=m==='up'?'Criar conta':'Entrar';$('#fPass').autocomplete=m==='up'?'new-password':'current-password';$('#auErr').textContent=''}
 $$('.seg button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
-$('#authForm').onsubmit=async e=>{e.preventDefault();const name=$('#fName').value.trim(),email=$('#fEmail').value.trim().toLowerCase(),pw=$('#fPass').value;const err=$('#auErr');
+$('#reCode').onclick=async()=>{try{await API.resendCode(S.codeEmail);toast('Código reenviado 📩')}catch(x){$('#auErr').textContent=x.message}};
+$('#backAu').onclick=()=>setMode('up');
+$('#authForm').onsubmit=async e=>{e.preventDefault();
+ if(S.mode==='code'){const c=$('#fCode').value.replace(/\D/g,'');if(c.length<6)return $('#auErr').textContent='Digite o código completo.';$('#auBtn').disabled=true;try{await API.verifyCode(S.codeEmail,c);$('#fCode').value='';$('#fPass').value='';await start(true)}catch(x){$('#auErr').textContent=x.message}finally{$('#auBtn').disabled=false}return}
+ const name=$('#fName').value.trim(),email=$('#fEmail').value.trim().toLowerCase(),pw=$('#fPass').value;const err=$('#auErr');
  if(S.mode==='up'&&!name)return err.textContent='Coloque seu nome.';if(!/^\S+@\S+\.\S+$/.test(email))return err.textContent='E-mail inválido.';if(pw.length<6)return err.textContent='A senha precisa ter pelo menos 6 caracteres.';
- $('#auBtn').disabled=true;try{if(S.mode==='up')await API.signUp(name,email,pw);else await API.signIn(email,pw);$('#fPass').value='';await start(true)}catch(x){err.textContent=x.message}finally{$('#auBtn').disabled=false}};
+ $('#auBtn').disabled=true;try{if(S.mode==='up')await API.signUp(name,email,pw);else await API.signIn(email,pw);$('#fPass').value='';await start(true)}catch(x){if(x.needCode){S.codeEmail=email;setMode('code')}else err.textContent=x.message}finally{$('#auBtn').disabled=false}};
 $('#outBtn').onclick=async()=>{await API.signOut();S.me=null;openAuth()};
 $('#homeBtn').onclick=()=>S.me&&openHome();$('#backBtn').onclick=()=>openHome();
 
