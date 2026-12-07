@@ -990,7 +990,7 @@ const actsOf=d=>d?(ACT[destKey(d)]||[]).map(asAct):[];
 // ===== DESTINOS EXTRAS, RESTAURANTES E VALORES (data.js) =====
 const XD=window.EXTRA||{dest:{},food:{},actv:{},reg:{},fx:{},cover:{}};
 const FOOD={...XD.food},ACTV={...XD.actv},COVER={...XD.cover},TICKET={...(XD.tick||{})},AIR={...(XD.air||{})};
-for(const k in XD.dest){const d=XD.dest[k];DEST[k]={name:d.name,k:d.k,c:d.c,ap:d.ap,stay:d.stay,p:d.p,reg:d.reg,fx:d.fx||1,extra:true};ACT[k]=(d.a||[]).map(a=>{ACTV[a[0]]=a[7];return a.slice(0,7)});FOOD[k]=d.f||[];COVER[k]='img/c/'+k+'.jpg'}
+for(const k in XD.dest){const d=XD.dest[k];DEST[k]={name:d.name,k:d.k,c:d.c,ap:d.ap,stay:d.stay,p:d.p,reg:d.reg,fx:d.fx||1,extra:true,ph:d.ph||null};ACT[k]=(d.a||[]).map(a=>{ACTV[a[0]]=a[7];return a.slice(0,7)});FOOD[k]=d.f||[];COVER[k]='img/c/'+k+'.jpg'}
 for(const k in XD.reg)if(DEST[k]){DEST[k].reg=XD.reg[k];DEST[k].fx=XD.fx[k]||1}
 // ===== EVENTOS (pesquisados em dez/2026) =====
 // [nome, início, fim, onde, dica]
@@ -1002,6 +1002,7 @@ nf:[['Um Encanto de Natal','2026-11-06','2027-01-03','Av. Alberto Braune e centr
 salvador:[['Verão de Salvador: festa quase todo dia','2026-12-04','2027-02-10','Cidade toda','Da Festa de Santa Bárbara ao Arrastão da Quarta de Cinzas'],['Festival de Verão Salvador','2027-01-23','2027-01-24','Arena Festival, Paralela','Maria Bethânia, IZA, BaianaSystem e mais'],['Festa de Iemanjá','2027-02-02','2027-02-02','Rio Vermelho','Todo 2 de fevereiro']],
 qa:[['Bubble Planet: experiência imersiva','2026-12-06','2027-02-06','Qatar National Convention Centre','Mais de 10 salas imersivas com bolhas e realidade virtual'],['Dia Nacional do Catar','2026-12-18','2026-12-18','Corniche de Doha','Desfile, fogos e o festival Darb Al Saai. Entrada grátis'],['Doha Outdoors','2026-12-21','2026-12-28','Al Bidda Park','Atividades ao ar livre'],['Baraha Cinema: cinema ao ar livre','2026-12-24','2027-01-02','Msheireb Downtown','Filmes, atividades e comida'],['Winter Village do Mall of Qatar','2026-12-01','2027-01-16','Mall of Qatar','Decoração de inverno e atrações'],['Qatar International Food Festival','2027-01-13','2027-01-23','Doha','Festival de comida'],['Maratona de Doha','2027-01-15','2027-01-15','Doha','Corrida de rua'],['Design Doha Biennial','2026-11-05','2027-01-31','Doha','Exposições de design']],
 buzios:[CARNA],arraial:[CARNA],sp:[CARNA],floripa:[CARNA],foz:[CARNA]};
+for(const k in XD.dest)if(XD.dest[k].ev)EVENTS[k]=XD.dest[k].ev;
 const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 function eventsFor(dest,start,end){const k=dest?destKey(dest):null,all=(EVENTS[k]||[]).map(e=>({name:e[0],start:e[1],end:e[2],where:e[3],tip:e[4]})),today=todayStr();
  return all.filter(e=>e.end>=today).map(e=>({...e,hit:!!(start&&end&&e.start<=end&&e.end>=start)})).sort((a,b)=>(b.hit-a.hit)||a.start.localeCompare(b.start)).slice(0,6)}
@@ -1223,7 +1224,7 @@ const PHOTOS={
 'teleferico do morro':P+'friburgo.jpg','lumiar':P+'lumiar.jpg','sao pedro da serra':P+'lumiar.jpg','caledonia':P+'caledonia.jpg','tres picos':P+'caledonia.jpg'};
 const CITYPH={qa:QA+'skyline.jpg',rio:P+'lagoa-rj.jpg',buzios:B+'ferradura.jpg',arraial:P+'arraial.jpg',sp:P+'paulista.jpg',gramado:P+'gramado.jpg',floripa:P+'hercilio-luz.jpg',salvador:P+'elevador-lacerda.jpg',foz:P+'cataratas.jpg',nf:P+'friburgo.jpg'};
 const PKEYS=Object.keys(PHOTOS).sort((a,b)=>b.length-a.length);
-function photoFor(name,city){const k=norm(name),d=findDest(city),dk=d&&destKey(d);if(d&&d.extra)return{src:COVER[dk],own:false};const pk=PKEYS.find(x=>k.includes(x)&&(!PHOTOS[x].startsWith(B)||dk==='buzios'));if(pk)return{src:PHOTOS[pk],own:true};const c=d&&CITYPH[destKey(d)];return c?{src:c,own:false}:null}
+function photoFor(name,city){const k=norm(name),d=findDest(city),dk=d&&destKey(d);if(d&&d.extra){const pk=d.ph&&Object.keys(d.ph).sort((a,b)=>b.length-a.length).find(x=>k.includes(x));return pk?{src:d.ph[pk],own:true}:{src:COVER[dk],own:false}}const pk=PKEYS.find(x=>k.includes(x)&&(!PHOTOS[x].startsWith(B)||dk==='buzios'));if(pk)return{src:PHOTOS[pk],own:true};const c=d&&CITYPH[destKey(d)];return c?{src:c,own:false}:null}
 // lista de {name, day, sub, key}; key = o que o clique manda pro mapa
 function carouselHtml(id,items){if(!items.length)return'';return `<div class="car" id="${id}"><div class="ctrack">${items.map((x,i)=>`<button class="cc" data-ck="${h(x.key)}" data-ci="${i}" style="--dc:${x.day?dc(x.day):'#9aa0ab'}"><span class="cimg"><span class="cph">${h(x.name)}</span></span><span class="ccap"><em>${x.day?'Dia '+x.day:'Ideia'}</em><b>${h(x.name)}</b>${x.sub?`<small>${h(x.sub)}</small>`:''}</span></button>`).join('')}</div><button class="cnav prev" aria-label="Anterior">‹</button><button class="cnav next" aria-label="Próxima">›</button><a class="ccred" href="https://commons.wikimedia.org" target="_blank" rel="noopener">Fotos: Wikimedia Commons e Unsplash</a></div>`}
 function fillCarousel(id,items,city){const el=document.getElementById(id);if(!el)return;
@@ -1343,6 +1344,7 @@ salvador:[['Barra',-13.005,-38.53,[1,2,3],'Farol, praia e orla pra caminhar'],['
 foz:[['Centro',-25.5469,-54.5882,[1,2],'Restaurantes e mais barato'],['Av. das Cataratas',-25.59,-54.51,[2,3],'Resorts no caminho do parque'],['Dentro do Parque Nacional',-25.687,-54.437,[3],'Acorda do lado das cataratas']],
 qa:[['Msheireb e Souq Waqif',25.2865,51.5280,[2,3],'Centro histórico, faz muita coisa a pé e tem metrô'],['West Bay',25.3225,51.5300,[3],'Torres de luxo, perto da Corniche'],['The Pearl',25.3686,51.5519,[3],'Marina, restaurantes e apartamentos bonitos'],['Al Sadd',25.2820,51.4950,[1,2],'Mais barato, com metrô'],['Lusail',25.4140,51.5000,[2,3],'Moderno, perto do estádio e do boulevard']],
 nf:[['Centro',-22.2819,-42.531,[1,2],'Comércio, teleférico e Natal'],['Mury',-22.33,-42.53,[2,3],'Chalés, chocolate e cerveja'],['Lumiar',-22.3575,-42.3345,[1,2],'Rios e cachoeiras'],['São Pedro da Serra',-22.3335,-42.336,[1,2],'Vila charmosa e noite animada']]};
+for(const k in XD.dest)if(XD.dest[k].ar)AREAS[k]=XD.dest[k].ar;
 const areasOf=d=>{if(!d)return[];const A=AREAS[destKey(d)];if(A)return A.map(a=>({name:a[0],lat:a[1],lng:a[2],lv:a[3],why:a[4]}));
  // destinos sem bairros pesquisados: usa a sugestão de hospedagem de cada orçamento
  const seen=new Map();[1,2,3].forEach(l=>{const t=d.stay[l]||'',m=t.match(/\b(?:em|no|na|nos|nas|perto d[aoe]s?|dentro d[aoe]|à beira d[oa]|de frente pr[oa])\s+(.+)$/i);let nm=m?m[1].replace(/^(a|o)\s+/i,''):d.name;nm=nm.charAt(0).toUpperCase()+nm.slice(1);
